@@ -1762,6 +1762,67 @@ function reportSetup() {
   Logger.log('Триггер создан: ' + ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'sendDailyReport').length);
 }
 
+/* ---------------- Выгрузка всей базы в Excel ----------------
+ * Каждая точка листа «Точки» одной строкой. Контакт, телефон, наши бренды, конкуренты и остальное — из анкет:
+ * по каждому полю берётся последнее заполненное значение. Лист «С анкетой» — только точки, где был визит. */
+function buildBaseBlob_() {
+  const meta = routeMeta_();
+  const latest = {};
+  allVisits_().filter(v => v.id).sort((a, b) => a.t - b.t).forEach(v => {
+    const o = latest[v.id] || (latest[v.id] = { visits: 0 });
+    o.visits++;
+    o.last = v.time;
+    ['contact', 'position', 'phone', 'whatsapp', 'ourBrands', 'competitors', 'assortment', 'supplier', 'alina', 'interest', 'agent', 'comment']
+      .forEach(k => { if (String(v[k] || '').trim()) o[k] = String(v[k]).trim(); });
+  });
+  const cityOf = (row) => {
+    const rt = effRoute_(row), m = meta[rt];
+    return m && m.city ? m.city : rt === 8 ? 'Алматинская обл.' : KEY_CITY;
+  };
+  const routeOf = (row) => {
+    const rt = effRoute_(row), m = meta[rt];
+    return m ? (m.name + ' ' + (m.line || '')).trim() : rt === 7 ? NEW_POINTS_TITLE : 'Маршрут ' + (rt === 8 ? 7 : rt);
+  };
+  const rows = allPoints_().values.filter(r => String(r[P.id])).map(r => {
+    const v = latest[String(r[P.id])] || { visits: 0 };
+    const closed = r[P.status] === ST_CLOSED;
+    return { visited: v.visits > 0, city: cityOf(r), cells: [
+      v.contact || '', v.position || '', v.phone || String(r[P.phone] || ''), v.whatsapp || String(r[P.whatsapp] || ''), cityOf(r),
+      String(r[P.name]), String(r[P.address]), String(r[P.type]), channelOf_(r), routeOf(r), String(r[P.code1c] || ''),
+      v.alina || '', v.ourBrands || '', v.competitors || '', v.assortment || '', v.supplier || '', v.interest || '',
+      closed ? 'Не работает: ' + r[P.closedReason] + (r[P.closedNote] ? ' (' + r[P.closedNote] + ')' : '') : 'Работает',
+      v.visits, v.last || '', v.agent || '', v.comment || '',
+    ] };
+  }).sort((a, b) => a.city.localeCompare(b.city) || b.visited - a.visited);
+  const cols = [['ФИО (контакт)', 170], ['Должность', 110], ['Контактный номер', 130], ['WhatsApp', 130], ['Город', 110],
+    ['Точка', 200], ['Адрес', 240], ['Тип', 140], ['Канал', 70], ['Маршрут', 120], ['Код 1С', 90],
+    ['Работаем с Alina?', 110], ['Наша продукция в точке', 220], ['Конкуренты', 220], ['Ассортимент', 200], ['Поставщик', 150], ['Интерес', 80],
+    ['Точка работает?', 140], ['Визитов', 65, 'n'], ['Последний визит', 120], ['Агент', 150], ['Комментарий', 260]];
+  const visited = rows.filter(r => r.visited);
+  const label = Utilities.formatDate(new Date(), TZ, 'dd.MM.yyyy');
+  const ss = SpreadsheetApp.create('База Alina ' + label);
+  const fileId = ss.getId();
+  try {
+    ss.setSpreadsheetTimeZone(TZ);
+    const empty = { empty: 'Нет данных' };
+    const s1 = reportSheet_(ss, 'С анкетой', cols, visited.map(r => r.cells), Object.assign({ sheet: ss.getSheets()[0] }, empty));
+    const s2 = reportSheet_(ss, 'Вся база', cols, rows.map(r => r.cells), empty);
+    [[s1, visited], [s2, rows]].forEach(([sh, list]) => {
+      if (list.length) sh.getRange(2, 18, list.length, 1).setBackgrounds(list.map(r => [/^Не работает/.test(r.cells[17]) ? CLOSED_COLOR : null]));
+      sh.setFrozenColumns(1);
+    });
+    SpreadsheetApp.flush();
+    const res = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + fileId + '/export?format=xlsx',
+      { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw new Error('Не удалось собрать Excel (код ' + res.getResponseCode() + ')');
+    return { label, total: rows.length, visited: visited.length,
+      withPhone: rows.filter(r => r.cells[2]).length, withContact: rows.filter(r => r.cells[0]).length,
+      blob: res.getBlob().setName('База Alina ' + label + '.xlsx') };
+  } finally {
+    try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) {}
+  }
+}
+
 /* ---------------- Отчёт за период (неделю) ----------------
  * Собирается из отчётов за каждый день периода. Excel: итог по сотрудникам, по дням, все визиты со всеми
  * комментариями и заполненной анкетой, нерабочие точки, новые адреса, задания. */
