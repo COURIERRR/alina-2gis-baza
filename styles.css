@@ -22,6 +22,9 @@
   --ok-bg: rgba(52, 199, 89, .14);
   --warn: #c76f00;
   --warn-bg: rgba(255, 149, 0, .15);
+  --fav: #f28e00;           /* оранжевый FAWORI из каталога */
+  --fav-ink: #a85b00;
+  --fav-bg: #fef1de;
   --bad: #ff3b30;
   --bad-bg: rgba(255, 59, 48, .12);
   --bar-bg: rgba(249, 249, 251, .8);
@@ -47,6 +50,8 @@
     --ok-bg: rgba(48, 209, 88, .16);
     --warn: #ff9f0a;
     --warn-bg: rgba(255, 159, 10, .16);
+    --fav-ink: #ffab3d;
+    --fav-bg: #33230c;
     --bad: #ff453a;
     --bad-bg: rgba(255, 69, 58, .16);
     --bar-bg: rgba(22, 22, 24, .78);
@@ -208,6 +213,15 @@ svg.chev { width: 16px; height: 16px; color: #c4c4c7; stroke-width: 2.6; flex: n
 .tabs { margin-bottom: 8px; }
 .tabs button { line-height: 1.2; }
 .tabs button b { display: block; font-size: 17px; font-weight: 700; }
+
+/* ---------- Маршруты FAWORI: фирменный оранжевый ---------- */
+.section-title.fav { color: var(--fav-ink); font-weight: 600; }
+.row-item.fav { background: var(--fav-bg); box-shadow: inset 5px 0 0 var(--fav); }
+.row-item.fav .ri-title { color: var(--fav-ink); font-weight: 700; }
+.row-item.fav svg.chev { color: var(--fav); }
+.fav-route .point:not(.mine):not(.closed) .num { background: var(--fav-bg); color: var(--fav-ink); }
+.point-head.fav { box-shadow: inset 0 4px 0 var(--fav); }
+.point-head.fav .route-label { color: var(--fav-ink); font-weight: 600; }
 
 /* ---------- Точки ---------- */
 .point { display: flex; gap: 12px; align-items: center; text-decoration: none; color: inherit; }

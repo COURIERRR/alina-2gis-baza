@@ -1306,7 +1306,7 @@
       const pd = active ? (r.done / active) * 100 : 0;
       const pw = active ? (r.work / active) * 100 : 0;
       const sub = routeSub(r.route);
-      return `<a class="row-item" href="#/r/${r.route}">
+      return `<a class="row-item${isFawori(r.route) ? ' fav' : ''}" href="#/r/${r.route}">
         <span class="grow"><span class="ri-title">${esc(routeName(r.route))}</span>
           ${sub ? `<span class="ri-sub" style="display:block">${esc(sub)}</span>` : ''}
           <span class="progress" style="display:flex"><span class="done" style="width:${pd}%"></span><span class="work" style="width:${pw}%"></span></span>
@@ -1337,7 +1337,7 @@
         parts.push(['Ключевые · ССС', key.filter((r) => routeLine(r) === 'ССС')], ['Ключевые · ЛКП', key.filter((r) => ['ССС', 'FAWORI'].indexOf(routeLine(r)) < 0)],
           ['FAWORI', key.filter((r) => routeLine(r) === 'FAWORI')]);
         if (city === 'Алматы') parts.push(['Точки из базы 2GIS', routes.filter((r) => r.route < 100 && routeTitle(r.route) !== NEW_POINTS)]);
-        return parts.filter((s) => s[1].length).map((s) => `<div class="section-title">${multi ? esc(city) + ' · ' : ''}${s[0]}</div>
+        return parts.filter((s) => s[1].length).map((s) => `<div class="section-title${s[0] === 'FAWORI' ? ' fav' : ''}">${multi ? esc(city) + ' · ' : ''}${s[0]}</div>
           <div class="list">${s[1].map(routeRow).join('')}</div>`).join('');
       }).join('') || '<div class="empty">Выберите город и канал</div>';
     };
@@ -1386,6 +1386,7 @@
   // Ключевые маршруты (от 100) — из каверидж ССС и ЛКП: город, линия, название и АК приходят с сервера
   const routeCity = (r) => r.city || (r.route < 300 ? 'Алматы' : '');
   const routeLine = (r) => r.line || (r.route >= 200 && r.route < 300 ? 'ЛКП' : r.route >= 100 && r.route < 200 ? 'ССС' : '');
+  const isFawori = (routeNo) => routeLine(routeInfo(routeNo)) === 'FAWORI'; // выделяется фирменным оранжевым
   const routeName = (routeNo) => {
     const r = routeInfo(routeNo), t = r.title || '';
     if (t === NEW_POINTS) return NEW_POINTS;
@@ -1427,7 +1428,7 @@
     ui.from = Number(routeNo);
     setBar(routeName(routeNo), '#/', { icon: I.map, href: '#/map/' + routeNo, label: 'Карта маршрута' });
     const hash = location.hash;
-    const group = (items) => '<div class="list">' + items.map(itemHtml).join('') + '</div>';
+    const group = (items) => `<div class="list${isFawori(routeNo) ? ' fav-route' : ''}">` + items.map(itemHtml).join('') + '</div>';
 
     const itemHtml = (p) => {
       const mine = p.status === 'в работе' && p.agent === me.agent;
@@ -1894,8 +1895,8 @@
         waUrl(p.whatsapp) ? `<a class="qa" href="${waUrl(p.whatsapp)}" target="_blank" rel="noopener">${I.chat}<span>WhatsApp</span></a>` : '',
       ].join('');
       $app.innerHTML = `
-        <div class="card point-head">
-          <div class="muted">${p.key ? 'Ключевая · ' + esc([p.key, p.key2, p.key3].filter(Boolean).map(routeName).join(', '))
+        <div class="card point-head${isFawori(routeNo) ? ' fav' : ''}">
+          <div class="muted route-label">${p.key ? 'Ключевая · ' + esc([p.key, p.key2, p.key3].filter(Boolean).map(routeName).join(', '))
             : p.key3 ? esc(routeName(p.key3) + ' · ' + routeName(p.route)) : '№ ' + p.n}${p.type ? ' · ' + esc(p.type) : ''}${p.added ? ' · добавил(а) ' + esc(p.added) : ''}</div>
           <h2>${esc(p.name)}</h2>
           <div class="addr">${esc(p.address)}</div>
@@ -3297,8 +3298,8 @@
       }
     } catch (e) { return showError(e, keyMapView); }
     if (location.hash !== hash) return;
-    const PALETTE = ['#2a3b7e', '#ff9500', '#34c759', '#af52de', '#ff3b30', '#489ed7', '#8e6c3a', '#e84393', '#00a8a8', '#6c5ce7', '#b8860b', '#2d3436'];
-    const color = (i) => PALETTE[i % PALETTE.length];
+    const PALETTE = ['#2a3b7e', '#a0522d', '#34c759', '#af52de', '#ff3b30', '#489ed7', '#8e6c3a', '#e84393', '#00a8a8', '#6c5ce7', '#b8860b', '#2d3436'];
+    const color = (i) => isFawori(routes[i].route) ? '#f28e00' : PALETTE[i % PALETTE.length]; // оранжевый — только FAWORI
     const shown = all.filter(hasCoords);
     $app.innerHTML = `
       <div class="map" id="map"></div>
