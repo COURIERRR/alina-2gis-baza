@@ -745,8 +745,8 @@ function summary_() {
       add(by[x], s);
       if (x >= KEY_ROUTE_MIN) add(by[x].ch[ch] = by[x].ch[ch] || blank(), s);
     });
-    // Ключевая точка в маршруте КТ снова свободна, но по базе 2ГИС она уже отработана
-    if (Number(row[P.route]) < KEY_ROUTE_MIN) add(akb, Number(row[P.key]) && s === ST_FREE && visitsOf_(row) > 0 ? ST_DONE : s);
+    // Точка маршрута КТ или FAWORI снова свободна, но по базе 2ГИС она уже отработана
+    if (Number(row[P.route]) < KEY_ROUTE_MIN) add(akb, (Number(row[P.key]) || Number(row[P.key3])) && s === ST_FREE && visitsOf_(row) > 0 ? ST_DONE : s);
     if (s === ST_CLOSED) closedAll++;
   });
   return { routes: Object.keys(by).sort((a, b) => a - b).map(k => by[k]), akb, closed: closedAll };

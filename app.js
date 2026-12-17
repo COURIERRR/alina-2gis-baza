@@ -1782,7 +1782,7 @@
     // Ключевая точка, отработанная раньше: итог прошлого визита и контакты из прошлой анкеты
     let keyLast = null, keyLoaded = false, prefill = null;
     renderPoint();
-    if (p.key && p.visits > 0) {
+    if ((p.key || p.key3) && p.visits > 0) {
       api.history(id).then((h) => {
         keyLast = h && h.length ? h[h.length - 1] : null;
         keyLoaded = true;
@@ -1906,7 +1906,7 @@
             ${p.ak ? `<div><span class="muted">АК</span> ${esc(p.ak)}</div>` : ''}
             ${p.days ? `<div><span class="muted">Дни посещения</span> ${esc(p.days)}</div>` : ''}</div>` : ''}
           <div class="quick">${quick}</div>
-          ${p.key && p.visits > 0 && !done && !closed ? `<div class="key-why"><div class="kw-title">Что нужно отработать</div>
+          ${(p.key || p.key3) && p.visits > 0 && !done && !closed ? `<div class="key-why"><div class="kw-title">Что нужно отработать</div>
             <div id="kwBody">${keyWhyHtml()}</div>
             <button class="link-btn" id="hist">${history ? 'Скрыть историю' : 'История визитов (' + p.visits + ')'}</button>
             <div id="histbox"></div></div>` : ''}
