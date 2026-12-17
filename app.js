@@ -291,14 +291,17 @@
         out.push(Object.assign({ lat: null, lon: null, acc: p.lat != null ? 'точно' : '' }, p,
           { route: key[0] || (zp ? zp.zone : r.route), origin: r.route, n: zp ? zp.n : p.n, status: st.status || 'свободна', agent: st.agent || '', visits: st.visits || 0, lastVisit: fmtTime(st.last),
             closedReason: st.closedReason || '', closedNote: st.closedNote || '', closedBy: st.closedBy || '', closedAt: fmtTime(st.closedAt),
-            key: key[0] || 0, key2: key[1] || 0 }));
+            key: key[0] || 0, key2: key[1] || 0, key3: DEMO_FAV[p.id] || 0 }));
       }));
       return out;
     };
     // Демо ключевых маршрутов: клиенты 1С КТ-2 ССС и КТ-8 ЛКП; точка R1-004 — ключевая в обоих
     // и маршрут другого города (Астана, ЛКП) с каналами УНП и СКПБ — для проверки выбора города и канала
     const DEMO_META = { 102: { city: 'Алматы', line: 'ССС', name: 'КТ-2', ak: 'Демо АК' }, 208: { city: 'Алматы', line: 'ЛКП', name: 'КТ-8', ak: 'Демо АК' },
-      301: { city: 'Астана', line: 'ЛКП', name: 'КТ-1', ak: 'Демо Астана' } };
+      301: { city: 'Астана', line: 'ЛКП', name: 'КТ-1', ak: 'Демо Астана' },
+      349: { city: 'Алматы', line: 'FAWORI', name: 'FAWORI Алматы', ak: '' }, 350: { city: 'Талдыкорган', line: 'FAWORI', name: 'FAWORI Талдыкорган', ak: '' } };
+    // FAWORI: точки остаются в своих районах и маршрутах КТ, R1-004 — сразу в трёх маршрутах
+    const DEMO_FAV = { 'R1-004': 349, 'R1-005': 349, 'R2-007': 349, 'R1-091': 350, 'R2-113': 350 };
     const ktRoutes = () => [[102, 'КТ-2 ССС · АК Демо'], [208, 'КТ-8 ЛКП · АК Демо'], [301, 'КТ-1 ЛКП · АК Демо Астана']].map(([route, title], k) => ({ route, title,
       points: base.routes[k + 1].points.slice(0, 3).map((p, i) => Object.assign({}, p, { id: 'R' + route + '-00' + (i + 1), n: i + 1,
         code1c: String(10100000 + route * 10 + i), ak: 'Демо АК', days: i ? 'Вт, Пт' : 'Пн, Чт',
@@ -363,7 +366,7 @@
           r.total++;
           if (p.status === 'выполнена') r.done++; else if (p.status === 'в работе') r.work++; else if (p.status === 'закрыта') r.closed++; else r.free++;
         };
-        (await all()).forEach((p) => [p.route, p.key2].filter(Boolean).forEach((no) => {
+        (await all()).forEach((p) => [p.route, p.key2, p.key3].filter(Boolean).forEach((no) => {
           const r = by[no] || (by[no] = Object.assign({ route: no,
             title: (base.routes.concat(addedRoute(), ktRoutes()).find((x) => x.route === no) || {}).title || '', total: 0, free: 0, work: 0, done: 0, closed: 0 },
             no >= 100 ? Object.assign({ ch: {} }, DEMO_META[no]) : {}));
@@ -373,7 +376,7 @@
         return wait(Object.values(by));
       },
       points: async (route) => {
-        const list = (await all()).filter((p) => p.route === Number(route) || p.key2 === Number(route));
+        const list = (await all()).filter((p) => [p.route, p.key2, p.key3].indexOf(Number(route)) >= 0);
         return wait(Number(route) >= 100 ? list.map((p, i) => Object.assign({}, p, { n: i + 1 })) : list);
       },
       pointAdd: async (f) => {
@@ -1323,7 +1326,7 @@
         <div class="f-label">Каналы</div><div class="f-chips">${CHANNELS.map((c) => chip('data-chan', c, chans.indexOf(c) >= 0)).join('')}</div>
         <a class="btn ghost small" href="#/keymap" style="margin-top:8px">${I.map} Карта ключевых точек</a></div>`;
     };
-    // Разделы по выбранным городам: ключевые ССС и ЛКП из каверидж; в Алматы ещё новые точки и база 2ГИС
+    // Разделы по выбранным городам: ключевые ССС и ЛКП из каверидж, маршруты FAWORI; в Алматы ещё новые точки и база 2ГИС
     const sections = (routes) => {
       const cities = cityList(routes).filter((c) => selCities().indexOf(c) >= 0);
       const multi = cities.length > 1;
@@ -1331,7 +1334,8 @@
         const key = routes.filter((r) => r.route >= 100 && routeCity(r) === city && routeCounts(r).total > 0).sort(byName);
         const parts = [];
         if (city === 'Алматы') parts.push(['Новые точки', routes.filter((r) => routeTitle(r.route) === NEW_POINTS)]);
-        parts.push(['Ключевые · ССС', key.filter((r) => routeLine(r) === 'ССС')], ['Ключевые · ЛКП', key.filter((r) => routeLine(r) !== 'ССС')]);
+        parts.push(['Ключевые · ССС', key.filter((r) => routeLine(r) === 'ССС')], ['Ключевые · ЛКП', key.filter((r) => ['ССС', 'FAWORI'].indexOf(routeLine(r)) < 0)],
+          ['FAWORI', key.filter((r) => routeLine(r) === 'FAWORI')]);
         if (city === 'Алматы') parts.push(['Точки из базы 2GIS', routes.filter((r) => r.route < 100 && routeTitle(r.route) !== NEW_POINTS)]);
         return parts.filter((s) => s[1].length).map((s) => `<div class="section-title">${multi ? esc(city) + ' · ' : ''}${s[0]}</div>
           <div class="list">${s[1].map(routeRow).join('')}</div>`).join('');
@@ -1386,7 +1390,8 @@
     const r = routeInfo(routeNo), t = r.title || '';
     if (t === NEW_POINTS) return NEW_POINTS;
     if (routeNo >= 100) {
-      if (r.name) return r.name + ' ' + routeLine(r);
+      // «КТ-2» + «ССС», а в «FAWORI Алматы» линия уже есть в названии
+      if (r.name) return r.name.indexOf(routeLine(r)) >= 0 ? r.name : r.name + ' ' + routeLine(r);
       return t ? t.split(' · ')[0] : (routeNo >= 200 ? 'КТ-' + (routeNo - 200) + ' ЛКП' : 'КТ-' + (routeNo - 100) + ' ССС');
     }
     return 'Маршрут ' + (ROUTE_LABEL[routeNo] || routeNo);
@@ -1394,6 +1399,7 @@
   const routeSub = (routeNo) => {
     const r = routeInfo(routeNo), t = r.title || '';
     if (t === NEW_POINTS) return 'Добавлены агентами с места';
+    if (routeLine(r) === 'FAWORI') return '';
     if (routeNo >= 100) return r.name ? [routeCity(r), r.ak ? 'АК ' + r.ak : ''].filter(Boolean).join(' · ') : t.split(' · ').slice(1).join(' · ');
     return t;
   };
@@ -1418,6 +1424,7 @@
   const byName = (a, b) => routeName(a.route).localeCompare(routeName(b.route), 'ru', { numeric: true });
 
   function listView(routeNo) {
+    ui.from = Number(routeNo);
     setBar(routeName(routeNo), '#/', { icon: I.map, href: '#/map/' + routeNo, label: 'Карта маршрута' });
     const hash = location.hash;
     const group = (items) => '<div class="list">' + items.map(itemHtml).join('') + '</div>';
@@ -1762,7 +1769,8 @@
       try { p = await loadPoint(id); } catch (e) { return showError(e, () => pointView(id)); }
       if (location.hash !== hash) return;
     }
-    const routeNo = p.route;
+    // Точка может быть в нескольких маршрутах — «назад» ведёт в тот список, из которого её открыли
+    const routeNo = [p.key2, p.key3].indexOf(ui.from) >= 0 ? ui.from : p.route;
     setBar(routeName(routeNo), '#/r/' + routeNo);
     let photos = [];
     let editing = null; // значения анкеты, когда автор её редактирует
@@ -1887,8 +1895,8 @@
       ].join('');
       $app.innerHTML = `
         <div class="card point-head">
-          <div class="muted">${p.key ? 'Ключевая · ' + esc([p.key, p.key2].filter(Boolean).map(routeName).join(', '))
-            : '№ ' + p.n}${p.type ? ' · ' + esc(p.type) : ''}${p.added ? ' · добавил(а) ' + esc(p.added) : ''}</div>
+          <div class="muted">${p.key ? 'Ключевая · ' + esc([p.key, p.key2, p.key3].filter(Boolean).map(routeName).join(', '))
+            : p.key3 ? esc(routeName(p.key3) + ' · ' + routeName(p.route)) : '№ ' + p.n}${p.type ? ' · ' + esc(p.type) : ''}${p.added ? ' · добавил(а) ' + esc(p.added) : ''}</div>
           <h2>${esc(p.name)}</h2>
           <div class="addr">${esc(p.address)}</div>
           ${p.phone ? `<div class="addr">${esc(p.phone)}</div>` : ''}
@@ -2183,9 +2191,9 @@
     });
   }
 
-  // Ключевая точка может быть в двух маршрутах (ССС и ЛКП): обновляем её везде, № в каждом списке свой
+  // Ключевая точка может быть в нескольких маршрутах (ССС, ЛКП, FAWORI): обновляем её везде, № в каждом списке свой
   function updateCached(p) {
-    [p.route, p.key2].filter(Boolean).forEach((r) => {
+    [p.route, p.key2, p.key3].filter(Boolean).forEach((r) => {
       const list = cachedPoints(r);
       if (!list) return;
       const i = list.findIndex((x) => x.id === p.id);
@@ -3278,14 +3286,14 @@
     const routes = visibleRoutes(cache.summary).filter((r) => r.route >= 100).sort(byName);
     if (!routes.length) { $app.innerHTML = '<div class="empty">Нет ключевых маршрутов для выбранных городов и каналов</div>'; return; }
     $app.innerHTML = '<div class="spinner" id="kmLoad">Загрузка точек…</div>';
-    const all = [];
+    const all = [], seen = new Set(); // точка нескольких маршрутов на карте одна
     try {
       await loadLeaflet();
       for (let i = 0; i < routes.length; i++) {
         if (location.hash !== hash) return;
         if ($('kmLoad')) $('kmLoad').textContent = 'Загрузка точек: маршрут ' + (i + 1) + ' из ' + routes.length + '…';
         const pts = cachedPoints(routes[i].route) || await loadPoints(routes[i].route);
-        pts.filter((p) => chanOk(p, routes[i].route) && p.route === routes[i].route).forEach((p) => all.push(Object.assign({ ri: i }, p)));
+        pts.filter((p) => chanOk(p, routes[i].route) && !seen.has(p.id)).forEach((p) => { seen.add(p.id); all.push(Object.assign({ ri: i }, p)); });
       }
     } catch (e) { return showError(e, keyMapView); }
     if (location.hash !== hash) return;
@@ -3294,12 +3302,12 @@
     const shown = all.filter(hasCoords);
     $app.innerHTML = `
       <div class="map" id="map"></div>
-      <div class="map-legend">${routes.map((r, i) => `<span><i style="background:${color(i)}"></i>${esc(routeName(r.route))}${selCities().length > 1 ? ' · ' + esc(routeCity(r)) : ''}</span>`).join('')}</div>
+      <div class="map-legend">${routes.map((r, i) => `<span><i style="background:${color(i)}"></i>${esc(routeName(r.route))}${selCities().length > 1 && routeLine(r) !== 'FAWORI' ? ' · ' + esc(routeCity(r)) : ''}</span>`).join('')}</div>
       <div class="muted">На карте ${shown.length} из ${all.length} точек${all.length - shown.length ? ' · без координат: ' + (all.length - shown.length) : ''}</div>
       <button class="btn ghost small" id="whereMe" style="margin-top:8px">${I.pin} Где я</button>`;
     const map = newMap();
     const marks = shown.map((p) => L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 1.5, fillColor: color(p.ri), fillOpacity: 0.95 })
-      .bindPopup(`<b>${esc(p.name)}</b><br>${esc(routeName(p.route))}${p.channel ? ' · ' + esc(p.channel) : ''}<br>${esc(cleanAddr(p.address))}<br><a href="#/p/${p.id}">Открыть точку ›</a>`).addTo(map));
+      .bindPopup(`<b>${esc(p.name)}</b><br>${esc(routeName(routes[p.ri].route))}${p.channel ? ' · ' + esc(p.channel) : ''}<br>${esc(cleanAddr(p.address))}<br><a href="#/p/${p.id}">Открыть точку ›</a>`).addTo(map));
     if (marks.length) map.fitBounds(L.featureGroup(marks).getBounds().pad(0.1)); else map.setView(ALMATY, 11);
     $('whereMe').onclick = () => locate(() => {
       if (!ui.pos) return;
@@ -3309,6 +3317,7 @@
   }
 
   async function mapView(routeNo) {
+    ui.from = Number(routeNo);
     setBar('Карта: ' + routeName(routeNo), '#/r/' + routeNo);
     const hash = location.hash;
     $app.innerHTML = '<div class="spinner">Загрузка карты…</div>';

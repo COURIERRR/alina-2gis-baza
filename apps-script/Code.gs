@@ -26,12 +26,14 @@ const P = {
   zone: 25, zoneN: 26,
   // Ключевые: клиенты 1С из каверидж ССС/ЛКП и точки приложения, переданные в их маршруты
   code1c: 27, days: 28, ak: 29, key: 30, key2: 31, channel: 32,
+  // Маршрут FAWORI — дополнительный список: район, маршруты КТ, статус и анкеты точки не меняются
+  key3: 33,
 };
 const POINTS_HEADER = ['id', 'Маршрут', '№', 'Точка', 'Тип', 'Адрес',
   'lat', 'lon', 'Точность', 'Статус', 'Агент', 'Взята', 'Выполнена',
   'Телефон', 'WhatsApp', 'Ссылка 2ГИС', 'Визитов', 'Последний визит', 'Добавил',
   'Причина закрытия', 'Комментарий к закрытию', 'Кто отметил', 'Когда отметили', 'GPS отметки', 'Добавлена', 'Зона', '№ в зоне',
-  'Код 1С', 'Дни посещения', 'АК', 'Ключевой маршрут', 'Ключевой маршрут 2', 'Канал'];
+  'Код 1С', 'Дни посещения', 'АК', 'Ключевой маршрут', 'Ключевой маршрут 2', 'Канал', 'Маршрут FAWORI'];
 // Маршруты ключевых клиентов (каверидж ССС и ЛКП) — номера от 100: КТ-2 ССС Алматы = 102, КТ-8 ЛКП = 208, остальные с 300.
 // Город, линия, название и АК маршрута — в свойстве скрипта ROUTE_META: { "302": { city, line, name, ak } }
 const KEY_ROUTE_MIN = 100;
@@ -42,6 +44,8 @@ const channelOf_ = (row) => {
   return /^кт$/i.test(c) ? 'КТ' : /^дилер/i.test(c) ? 'Дилеры' : c;
 };
 const routeMeta_ = () => { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('ROUTE_META') || '{}'); } catch (e) { return {}; } };
+// «КТ-2» + «ССС», а в «FAWORI Алматы» линия уже есть в названии
+const metaName_ = (m) => m.line && m.name.indexOf(m.line) < 0 ? m.name + ' ' + m.line : m.name;
 const NEW_POINTS_TITLE = 'Новые точки'; // маршрут для точек, которые агенты добавляют с места
 
 const ST_FREE = 'свободна';
@@ -287,7 +291,7 @@ function addRoutes_(routes) {
     const has = p.lat != null && p.lon != null;
     rows.push([p.id, r.route, p.n, p.name, p.type, p.address,
       has ? p.lat : '', has ? p.lon : '', has ? 'точно' : '', ST_FREE, '', '', '',
-      p.phone || '', p.whatsapp || '', p.gis || '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+      p.phone || '', p.whatsapp || '', p.gis || '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
   }));
   if (rows.length) {
     const range = sh.getRange(sh.getLastRow() + 1, 1, rows.length, POINTS_HEADER.length);
@@ -567,7 +571,7 @@ function toPoint_(row) {
     closedReason: String(row[P.closedReason] || ''), closedNote: String(row[P.closedNote] || ''),
     closedBy: String(row[P.closedBy] || ''), closedAt: fmt_(row[P.closedAt]),
     code1c: String(row[P.code1c] || ''), days: String(row[P.days] || ''), ak: String(row[P.ak] || ''),
-    key: Number(row[P.key]) || 0, key2: Number(row[P.key2]) || 0, channel: channelOf_(row),
+    key: Number(row[P.key]) || 0, key2: Number(row[P.key2]) || 0, key3: Number(row[P.key3]) || 0, channel: channelOf_(row),
   };
 }
 
@@ -642,7 +646,7 @@ function pointAdd_(agent, f) {
   const id = 'R' + route + '-' + String(n).padStart(3, '0');
   const row = [id, route, n, name, String(f.type || '').trim(), address,
     has ? lat : '', has ? lon : '', has ? 'точно' : '', ST_FREE, '', '', '',
-    String(f.phone || '').trim(), '', '', '', '', agent, '', '', '', '', '', new Date(), '', '', '', '', '', '', '', ''];
+    String(f.phone || '').trim(), '', '', '', '', agent, '', '', '', '', '', new Date(), '', '', '', '', '', '', '', '', ''];
   const range = sh.getRange(sh.getLastRow() + 1, 1, 1, POINTS_HEADER.length);
   range.offset(0, P.phone, 1, 2).setNumberFormat('@');
   range.setValues([row]);
@@ -731,8 +735,8 @@ function summary_() {
     const r = effRoute_(row);
     // Канал — у клиентов из каверидж; ключевые точки приложения — розничные магазины (КТ)
     const ch = channelOf_(row) || 'КТ';
-    // Ключевая точка приложения может стоять сразу в двух маршрутах: ССС и ЛКП
-    [r, Number(row[P.key2])].filter((x, i, a) => x && a.indexOf(x) === i).forEach(x => {
+    // Ключевая точка приложения может стоять сразу в двух маршрутах: ССС и ЛКП — и ещё в маршруте FAWORI
+    [r, Number(row[P.key2]), Number(row[P.key3])].filter((x, i, a) => x && a.indexOf(x) === i).forEach(x => {
       if (!by[x]) {
         const m = meta[x] || {};
         by[x] = Object.assign({ route: x, title: titles[x] || '', city: m.city || (x < 300 ? KEY_CITY : ''), line: m.line || '',
@@ -749,7 +753,13 @@ function summary_() {
 }
 
 function points_(route) {
-  const rows = allPoints_().values.filter(row => effRoute_(row) === route || Number(row[P.key2]) === route);
+  const rows = allPoints_().values.filter(row => effRoute_(row) === route || Number(row[P.key2]) === route || Number(row[P.key3]) === route);
+  // FAWORI: точки базы по районам и адресам, за ними новые
+  if ((routeMeta_()[route] || {}).line === 'FAWORI') {
+    const place = (r) => Number(r[P.route]) >= KEY_ROUTE_MIN ? 99 : Number(r[P.zone]) || 98;
+    rows.sort((a, b) => place(a) - place(b) || String(a[P.address]).localeCompare(String(b[P.address])));
+    return rows.map((r, i) => Object.assign(toPoint_(r), { n: i + 1 }));
+  }
   const list = rows.map(toPoint_);
   if (route >= KEY_ROUTE_MIN) {
     // Сначала клиенты 1С в порядке объезда, за ними ключевые точки приложения; № — место в этом списке
@@ -1781,7 +1791,7 @@ function buildBaseBlob_() {
   };
   const routeOf = (row) => {
     const rt = effRoute_(row), m = meta[rt];
-    return m ? (m.name + ' ' + (m.line || '')).trim() : rt === 7 ? NEW_POINTS_TITLE : 'Маршрут ' + (rt === 8 ? 7 : rt);
+    return m ? metaName_(m) : rt === 7 ? NEW_POINTS_TITLE : 'Маршрут ' + (rt === 8 ? 7 : rt);
   };
   const rows = allPoints_().values.filter(r => String(r[P.id])).map(r => {
     const v = latest[String(r[P.id])] || { visits: 0 };
@@ -1852,7 +1862,7 @@ function buildPeriodBlob_(from, to) {
     const r = now[id];
     if (!r) return '';
     const rt = effRoute_(r), m = routeMeta_()[rt];
-    return m ? m.name + ' ' + m.line + ' · ' + m.city : (rt === 7 ? 'Новые точки' : 'Маршрут ' + (rt === 8 ? 7 : rt));
+    return m ? metaName_(m) + ' · ' + m.city : (rt === 7 ? 'Новые точки' : 'Маршрут ' + (rt === 8 ? 7 : rt));
   };
 
   // Итог по сотрудникам за период
