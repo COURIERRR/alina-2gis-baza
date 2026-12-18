@@ -299,9 +299,9 @@
     // и маршрут другого города (Астана, ЛКП) с каналами УНП и СКПБ — для проверки выбора города и канала
     const DEMO_META = { 102: { city: 'Алматы', line: 'ССС', name: 'КТ-2', ak: 'Демо АК' }, 208: { city: 'Алматы', line: 'ЛКП', name: 'КТ-8', ak: 'Демо АК' },
       301: { city: 'Астана', line: 'ЛКП', name: 'КТ-1', ak: 'Демо Астана' },
-      349: { city: 'Алматы', line: 'FAWORI', name: 'FAWORI Алматы', ak: '' }, 350: { city: 'Талдыкорган', line: 'FAWORI', name: 'FAWORI Талдыкорган', ak: '' } };
+      349: { city: 'Алматы', line: 'FAWORI', name: 'FAWORI Алматы 1', ak: '' }, 351: { city: 'Алматы', line: 'FAWORI', name: 'FAWORI Алматы 2', ak: '' }, 352: { city: 'Алматы', line: 'FAWORI', name: 'FAWORI Алматы 3', ak: '' }, 350: { city: 'Талдыкорган', line: 'FAWORI', name: 'FAWORI Талдыкорган', ak: '' } };
     // FAWORI: точки остаются в своих районах и маршрутах КТ, R1-004 — сразу в трёх маршрутах
-    const DEMO_FAV = { 'R1-004': 349, 'R1-005': 349, 'R2-007': 349, 'R1-091': 350, 'R2-113': 350 };
+    const DEMO_FAV = { 'R1-004': 349, 'R1-005': 351, 'R2-007': 352, 'R1-091': 350, 'R2-113': 350 };
     const ktRoutes = () => [[102, 'КТ-2 ССС · АК Демо'], [208, 'КТ-8 ЛКП · АК Демо'], [301, 'КТ-1 ЛКП · АК Демо Астана']].map(([route, title], k) => ({ route, title,
       points: base.routes[k + 1].points.slice(0, 3).map((p, i) => Object.assign({}, p, { id: 'R' + route + '-00' + (i + 1), n: i + 1,
         code1c: String(10100000 + route * 10 + i), ak: 'Демо АК', days: i ? 'Вт, Пт' : 'Пн, Чт',
@@ -1896,7 +1896,7 @@
       ].join('');
       $app.innerHTML = `
         <div class="card point-head${isFawori(routeNo) ? ' fav' : ''}">
-          <div class="muted route-label">${p.key ? 'Ключевая · ' + esc([p.key, p.key2, p.key3].filter(Boolean).map(routeName).join(', '))
+          <div class="muted route-label">${p.key ? (isFawori(p.key) ? '' : 'Ключевая · ') + esc([p.key, p.key2, p.key3].filter(Boolean).map(routeName).join(', '))
             : p.key3 ? esc(routeName(p.key3) + ' · ' + routeName(p.route)) : '№ ' + p.n}${p.type ? ' · ' + esc(p.type) : ''}${p.added ? ' · добавил(а) ' + esc(p.added) : ''}</div>
           <h2>${esc(p.name)}</h2>
           <div class="addr">${esc(p.address)}</div>
@@ -3299,7 +3299,10 @@
     } catch (e) { return showError(e, keyMapView); }
     if (location.hash !== hash) return;
     const PALETTE = ['#2a3b7e', '#a0522d', '#34c759', '#af52de', '#ff3b30', '#489ed7', '#8e6c3a', '#e84393', '#00a8a8', '#6c5ce7', '#b8860b', '#2d3436'];
-    const color = (i) => isFawori(routes[i].route) ? '#f28e00' : PALETTE[i % PALETTE.length]; // оранжевый — только FAWORI
+    // Оранжевый — только FAWORI: у каждого маршрута FAWORI свой оттенок
+    const FAV = ['#f28e00', '#b35c00', '#ffc061', '#7a3e00'];
+    const favNo = routes.filter((r) => isFawori(r.route)).map((r) => r.route);
+    const color = (i) => isFawori(routes[i].route) ? FAV[favNo.indexOf(routes[i].route) % FAV.length] : PALETTE[i % PALETTE.length];
     const shown = all.filter(hasCoords);
     $app.innerHTML = `
       <div class="map" id="map"></div>
